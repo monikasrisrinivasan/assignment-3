@@ -1,4 +1,4 @@
-name: Service dashboard CI-CD
+name: ITTechGenie Website CI-CD
 on:
   push:
     branches: [main]
