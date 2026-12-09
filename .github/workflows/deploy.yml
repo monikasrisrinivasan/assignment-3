@@ -1,47 +1,87 @@
-name: ITTechGenie Website CI-CD
+name: Release Pipeline
+
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
+    branches:
+      - main
+
+env:
+  SITE_DIR: site
+
 permissions:
   contents: read
+
 jobs:
-  build:
+  validate-and-package:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - name: Validate files
-        run: |
-          set -e
-          test -s index.html
-          test -s style.css
-          test -s script.js
-      - name: Validate JavaScript
-        run: node --check script.js
-      - name: Package website
-        run: |
-          mkdir -p dist
-          cp index.html style.css script.js dist/
-      - uses: actions/configure-pages@v5
-        if: github.event_name != 'pull_request'
-      - uses: actions/upload-pages-artifact@v4
-        if: github.event_name != 'pull_request'
-        with:
-          path: dist
-  deploy:
-    needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+
     permissions:
       contents: read
       pages: write
       id-token: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Validate Required Files
+        run: |
+          for file in index.html styles.css app.js
+          do
+            if [ ! -f "$SITE_DIR/$file" ]; then
+              echo "ERROR: Missing file $SITE_DIR/$file"
+              exit 1
+            fi
+
+            if [ ! -s "$SITE_DIR/$file" ]; then
+              echo "ERROR: File $SITE_DIR/$file is empty"
+              exit 1
+            fi
+          done
+
+      - name: Validate Heading
+        run: |
+          grep -q "Service Status Dashboard" "$SITE_DIR/index.html" || {
+            echo "ERROR: Heading 'Service Status Dashboard' not found"
+            exit 1
+          }
+
+      - name: Validate Incident Form ID
+        run: |
+          grep -q 'id="incident-form"' "$SITE_DIR/index.html" || {
+            echo "ERROR: Required form id=\"incident-form\" not found"
+            exit 1
+          }
+
+      - name: Validate JavaScript Syntax
+        run: |
+          node --check "$SITE_DIR/app.js" || {
+            echo "ERROR: JavaScript syntax validation failed"
+            exit 1
+          }
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./site
+
+  deploy:
+    needs: validate-and-package
+
+    permissions:
+      pages: write
+      id-token: write
+
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+
+    runs-on: ubuntu-latest
+
     steps:
-      - name: Deploy website
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
